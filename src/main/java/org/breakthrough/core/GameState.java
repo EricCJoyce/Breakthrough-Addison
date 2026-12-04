@@ -392,6 +392,29 @@ public final class GameState
         return false;
       }
 
+    /* Does the side to move have at least one available move?
+       Used exclusively during the PLAY phase.
+       Independent of terminal adjudication. */
+    private boolean hasLegalMove()
+      {
+        int i;
+
+        for(i = 0; i < _NONE; i++)
+          {
+            if(isFriendly(i))
+              {
+                if( isEmpty(u(i))  || isEmpty(ur(i)) || isEmpty(r(i))  || isEmpty(dr(i)) ||
+                    isEmpty(d(i))  || isEmpty(dl(i)) || isEmpty(l(i))  || isEmpty(ul(i)) )
+                  return true;
+
+                if(hasCapturesIndex(i))
+                  return true;
+              }
+          }
+
+        return false;
+      }
+
     /* If the game is in its PLACEMENT phase, return the number of commanders already deployed across the home rows of the side to move.
        If the game is in its PLAY phase, return _STOCK_COMMANDER. */
     public int countDeployedCommanders()
@@ -530,19 +553,14 @@ public final class GameState
             if(i < 8)                                               //  Blue wins by goal.
               return GAME_OVER_BLUE_WINS;
 
-            i = 0;
-            while(i < _NONE && !isBlue(i))
-              i++;
-            if(i == _NONE)                                          //  Red wins by attrition.
-              return GAME_OVER_RED_WINS;
-
-            i = 0;
-            while(i < _NONE && !isRed(i))
-              i++;
-            if(i == _NONE)                                          //  Blue wins by attrition.
-              return GAME_OVER_BLUE_WINS;
+            if(!hasLegalMove())
+              {
+                if(redToMove)
+                  return GAME_OVER_BLUE_WINS;                       //  Blue wins by attrition or immobilization.
+                else
+                  return GAME_OVER_RED_WINS;                        //  Red wins by attrition or immobilization.
+              }
           }
-
 
         return GAME_ONGOING;
       }
