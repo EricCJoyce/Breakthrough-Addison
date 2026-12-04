@@ -1,4 +1,4 @@
-package org.omegachess.core;
+package org.breakthrough.core;
 
 public final class GameState
   {
@@ -32,8 +32,13 @@ public final class GameState
 
     public static final int _GAMESTATE_BYTE_SIZE  =   33;           //  Number of bytes needed to store a GameState structure.
     public static final int _MOVE_BYTE_SIZE       =    2;           //  Number of bytes needed to store a Move structure.
-    public static final int _MAX_NUM_TARGETS      =    8;           //  A (tight) upper bound on how many distinct destinations (not distinct moves)
-                                                                    //  may be available to a player FROM A SINGLE INDEX.
+    public static final int _MAX_NUM_TARGETS      =   16;           //  A (tight) upper bound on how many distinct destinations (not distinct moves)
+                                                                    //  may be available to a player FROM A SINGLE INDEX--AND THIS HAS TO CONSIDER
+                                                                    //  THAT WE ARE TREATING DEPLOYMENT AS A MOVE PER RANK... So the very first moves Red
+                                                                    //  can make from "index" = _DEPLOY_COMMANDER are, e.g., (_DEPLOY_COMMANDER, 0),
+                                                                    //                                                       (_DEPLOY_COMMANDER, 1),
+                                                                    //                                                                 ...,
+                                                                    //                                                       (_DEPLOY_COMMANDER, 15).
     public static final int _MAX_MOVES            =  128;           //  A (safe) upper bound on how many moves are available TO A TEAM in a single turn.
 
     private final byte[] board = new byte[_NONE];                   //  64 characters for 64 squares.
@@ -68,7 +73,7 @@ public final class GameState
     /*****************************************************************
       Moves  */
 
-    /* Handles both PLAY phase and PLACEMENT phase. */
+    /* Handles both PLAY phase and PLACEMENT phase. Requires a generated legal move. */
     public void makeMove(Move move)
       {
         if(playPhase)
@@ -121,27 +126,30 @@ public final class GameState
                     redToMove = !redToMove;                         //  Flip flag.
                   }
               }
+
+            if(totalDeployedPieces() == 32)                         //  Has placement ended?
+              playPhase = true;
           }
         return;
       }
 
-    /* Does not apply to real chess, but this is convenient for tree-search. */
+    /* Search-only null move; not a legal game move. */
     public void makeNullMove()
       {
         redToMove = !redToMove;                                     //  Flip flag.
         return;
       }
 
-    /* Does the given move describe a capture (including en passant) on the current board? */
+    /* Does the given move describe a capture on the current board? */
     public boolean isCapture(int from, int to)
       {
-        Move move = new Move(from, to);
-        return isCapture(move);
+        return playPhase && captures(from, to) &&
+               Math.abs(row(from) - row(to)) <= 1 && Math.abs(col(from) - col(to)) <= 1;
       }
 
     public boolean isCapture(Move move)
       {
-        return !isEmpty(move.to);
+        return isCapture(move.from, move.to);
       }
 
     /* Get all moves for the side to move. */
@@ -151,15 +159,34 @@ public final class GameState
         Move[] localmoves = new Move[_MAX_NUM_TARGETS];
         int localmovesCtr;
         int index, i;
+        boolean capturesOnly;
+
+        if(terminal())
+          return 0;
+
+        if(!playPhase)
+          {
+            for(index = _DEPLOY_COMMANDER; index <= _DEPLOY_MAJOR; index++)
+              {
+                localmovesCtr = getMovesIndex(index, false, localmoves);
+
+                for(i = 0; i < localmovesCtr; i++)
+                  buffer[movesCtr++] = localmoves[i];
+              }
+
+            return movesCtr;
+          }
+
+        capturesOnly = hasCapturesTeam();
 
         for(index = 0; index < _NONE; index++)
           {
             if((redToMove && isRed(index)) || (!redToMove && isBlue(index)))
               {
-                localmovesCtr = getMovesIndex(index, localmoves);
+                localmovesCtr = getMovesIndex(index, capturesOnly, localmoves);
 
                 for(i = 0; i < localmovesCtr; i++)
-                  buffer[movesCtr + i] = new Move(localmoves[i].from, localmoves[i].to);
+                  buffer[movesCtr + i] = localmoves[i];
 
                 movesCtr += localmovesCtr;
               }
@@ -174,14 +201,27 @@ public final class GameState
        If the game is in its PLACEMENT phase, then "index" is expected to be in {_DEPLOY_COMMANDER, _DEPLOY_GENERAL, _DEPLOY_MAJOR}. */
     public int getMovesIndex(int index, Move[] buffer)
       {
+        if(terminal() || (playPhase && !isFriendly(index)))
+          return 0;
+
+        return getMovesIndex(index, playPhase && hasCapturesTeam(), buffer);
+      }
+
+    private boolean isFriendly(int index)
+      {
+        return redToMove ? isRed(index) : isBlue(index);
+      }
+
+    private int getMovesIndex(int index, boolean capturesOnly, Move[] buffer)
+      {
         int i, movesCtr = 0;
         boolean nonzero = false;
 
         if(playPhase)                                               //  PLAY phase.
           {
-            if(!isEmpty(index))
+            if(isFriendly(index))
               {
-                if(hasCapturesTeam())                               //  If the team has captures, then there are no moves.
+                if(capturesOnly)                                    //  If the team has captures, then there are no moves.
                   {
                     if(captures(index, u(index)))
                       {
@@ -311,10 +351,13 @@ public final class GameState
         return movesCtr;
       }
 
-    /* Does any member the side to move have a capture? */
+    /* Does any member of the side to move have a capture? */
     public boolean hasCapturesTeam()
       {
         int i = 0;
+
+        if(!playPhase)
+          return false;
 
         while(i < _NONE)
           {
@@ -326,7 +369,7 @@ public final class GameState
         return i < _NONE;
       }
 
-    /* Does the given index have any captures (assuming it is on the side to move)? */
+    /* Does the piece at the given index have any structural captures, regardless of side to move? */
     public boolean hasCapturesIndex(int index)
       {
         if(!oob(u(index)) && captures(index, u(index)))
@@ -442,6 +485,30 @@ public final class GameState
         return _STOCK_MAJOR;
       }
 
+    public int totalDeployedPieces()
+      {
+        int i, ctr = 0;
+
+        if(!playPhase)
+          {
+            for(i = 0; i < 16; i++)                                 //  Count up deployed red.
+              {
+                if(!isEmpty(i))
+                  ctr++;
+              }
+
+            for(i = 48; i < _NONE; i++)                             //  Count up deployed blue.
+              {
+                if(!isEmpty(i))
+                  ctr++;
+              }
+
+            return ctr;
+          }
+
+        return 32;
+      }
+
     /*****************************************************************
       Terminal testing  */
 
@@ -449,29 +516,33 @@ public final class GameState
       {
         int i;
 
-        i = 56;
-        while(i < _NONE && !isRed(i))
-          i++;
-        if(i < _NONE)                                               //  Red wins by goal.
-          return GAME_OVER_RED_WINS;
+        if(playPhase)
+          {
+            i = 56;
+            while(i < _NONE && !isRed(i))
+              i++;
+            if(i < _NONE)                                           //  Red wins by goal.
+              return GAME_OVER_RED_WINS;
 
-        i = 0;
-        while(i < 8 && !isBlue(i))
-          i++;
-        if(i < 8)                                                   //  Blue wins by goal.
-          return GAME_OVER_BLUE_WINS;
+            i = 0;
+            while(i < 8 && !isBlue(i))
+              i++;
+            if(i < 8)                                               //  Blue wins by goal.
+              return GAME_OVER_BLUE_WINS;
 
-        i = 0;
-        while(i < _NONE && !isBlue(i))
-          i++;
-        if(i == _NONE)                                              //  Red wins by attrition.
-          return GAME_OVER_RED_WINS;
+            i = 0;
+            while(i < _NONE && !isBlue(i))
+              i++;
+            if(i == _NONE)                                          //  Red wins by attrition.
+              return GAME_OVER_RED_WINS;
 
-        i = 0;
-        while(i < _NONE && !isRed(i))
-          i++;
-        if(i == _NONE)                                              //  Blue wins by attrition.
-          return GAME_OVER_BLUE_WINS;
+            i = 0;
+            while(i < _NONE && !isRed(i))
+              i++;
+            if(i == _NONE)                                          //  Blue wins by attrition.
+              return GAME_OVER_BLUE_WINS;
+          }
+
 
         return GAME_ONGOING;
       }
@@ -484,11 +555,16 @@ public final class GameState
       }
 
     /*****************************************************************
-      Getters/Setters  */
+      Getters  */
 
     public boolean isRedToMove()
       {
         return redToMove;
+      }
+
+    public boolean isPlayPhase()
+      {
+        return playPhase;
       }
 
     public byte pieceAt(int index)
@@ -496,6 +572,32 @@ public final class GameState
         if(index >= 0 && index < _NONE)
           return board[index];
         return _EMPTY;
+      }
+
+    /*****************************************************************
+      Setters  */
+
+    /* Blank the board before decoding a byte array. */
+    public void clearForDecoding()
+      {
+        int i;
+        for(i = 0; i < board.length; i++)
+          board[i] = _EMPTY;
+        return;
+      }
+
+    public void setPieceFromEncoding(int index, byte piece)
+      {
+        if(index >= 0 && index < _NONE)
+          board[index] = piece;
+        return;
+      }
+
+    public void setMetadataFromEncoding(boolean redToMove, boolean playPhase)
+      {
+        this.redToMove = redToMove;
+        this.playPhase = playPhase;
+        return;
       }
 
     /*****************************************************************
@@ -679,10 +781,10 @@ public final class GameState
     /* Is the given index out of bounds? */
     public static boolean oob(int i)
       {
-        return (i >= 0 && i < _NONE);
+        return (i < 0 || i >= _NONE);
       }
 
-    /* Return a sing-character string according to the piece at index "i". */
+    /* Return a single-character string according to the piece at index "i". */
     public String symbol(int i)
       {
         if(!oob(i))
