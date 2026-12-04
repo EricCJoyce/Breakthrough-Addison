@@ -13,6 +13,9 @@ import org.breakthrough.core.GameEncoding;
 import org.breakthrough.core.GameLogic;
 import org.breakthrough.core.GameState;
 import org.breakthrough.core.Move;
+import org.breakthrough.eval.FeatureEncoding;
+import org.breakthrough.eval.FeatureScratch;
+import org.breakthrough.eval.FeatureSpec;
 
 /* Persistent JSONL command-line interface for Breakthrough.
 
@@ -29,6 +32,9 @@ public final class GameLogicCli
     private static final GameState STATE = new GameState();
     private static final Move[] MOVE_BUFFER = new Move[GameState._MAX_MOVES];
     private static final Move[] LEGALITY_BUFFER = new Move[GameState._MAX_MOVES];
+
+    private static final float[] FEATURE_BUFFER = new float[FeatureSpec.FEATURE_COUNT];
+    private static final FeatureScratch FEATURE_SCRATCH = new FeatureScratch();
 
     private GameLogicCli()
       {
@@ -106,7 +112,7 @@ public final class GameLogicCli
 
             case "interpret":
             case "features":
-              throw new UnsupportedOperationException("Breakthrough feature extraction is not implemented yet");
+              return interpretResponse(request, command);
 
             case "quit":
               return "{\"ok\":true,\"cmd\":\"quit\"}";
@@ -227,6 +233,36 @@ public final class GameLogicCli
                "\"from\":" + move.from + ',' +
                "\"to\":" + move.to + ',' +
                "\"notation\":" + jsonString(notation) + "}";
+      }
+
+    private static String interpretResponse(Map<String, String> request, String command)
+      {
+        decodeStateIntoWorkingState(require(request, "state"));
+        String friendly = request.get("friendly");
+        if(friendly == null) friendly = STATE.isRedToMove() ? "red" : "blue";
+        if(!"red".equals(friendly) && !"blue".equals(friendly))
+          throw new IllegalArgumentException("friendly must be red or blue");
+        FeatureEncoding.encode(STATE, "red".equals(friendly), FEATURE_BUFFER, FEATURE_SCRATCH);
+
+        StringBuilder response = new StringBuilder(256 + FeatureSpec.FEATURE_COUNT * 5);
+        response.append("{\"ok\":true,\"cmd\":").append(jsonString(command));
+        response.append(",\"feature_version\":").append(jsonString(FeatureSpec.VERSION));
+        response.append(",\"layout_version\":1,\"layout\":\"plane_row_column_then_globals\"");
+        response.append(",\"friendly\":").append(jsonString(friendly));
+        response.append(",\"shape\":[").append(FeatureSpec.PLANES).append(',').append(FeatureSpec.HEIGHT).append(',').append(FeatureSpec.WIDTH).append(']');
+        response.append(",\"spatial_count\":").append(FeatureSpec.SPATIAL_COUNT);
+        response.append(",\"global_count\":").append(FeatureSpec.GLOBAL_COUNT);
+        response.append(",\"feature_count\":").append(FeatureSpec.FEATURE_COUNT);
+        response.append(",\"features\":[");
+        for(int i = 0; i < FeatureSpec.FEATURE_COUNT; i++)
+          {
+            if(i > 0) response.append(',');
+            if(!Float.isFinite(FEATURE_BUFFER[i]))
+              throw new IllegalStateException("Non-finite Cushing feature");
+            response.append(Float.toString(FEATURE_BUFFER[i]));
+          }
+        response.append("]}");
+        return response.toString();
       }
 
     private static void decodeStateIntoWorkingState(String stateHex)
