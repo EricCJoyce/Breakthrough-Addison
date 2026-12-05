@@ -39,13 +39,15 @@ target/
  |              |    +---GameState.class
  |              |    +---Move.class
  |              +---eval/
- |              |    +---FeatureEncoding.class
- |              |    +---FeatureScratch.class
- |              |    +---FeatureSpec.class
+ |              |    +---CushingEvaluator.class
  |              |    +---CushingNetwork.class
  |              |    +---CushingSpec.class
  |              |    +---CushingWeights.class
+ |              |    +---FeatureEncoding.class
+ |              |    +---FeatureScratch.class
+ |              |    +---FeatureSpec.class
  |              +---wasm/
+ |                   +---CushingEvaluationWasm.class
  |                   +---GameLogicWasm.class
  +---generated/
  |    +---wasm/
