@@ -17,30 +17,6 @@ public final class GameLogic
         return new GameState();
       }
 
-    /* Return the number of Commanders remaining to be deployed for the given GameState's side to move.
-       Returns ZERO if the GameState "gs" is in its play phase. */
-    public static int commanderStock(GameState gs)
-      {
-        requireState(gs);
-        return GameState._STOCK_COMMANDER - gs.countDeployedCommanders();
-      }
-
-    /* Return the number of Generals remaining to be deployed for the given GameState's side to move.
-       Returns ZERO if the GameState "gs" is in its play phase. */
-    public static int generalStock(GameState gs)
-      {
-        requireState(gs);
-        return GameState._STOCK_GENERAL - gs.countDeployedGenerals();
-      }
-
-    /* Return the number of Majors remaining to be deployed for the given GameState's side to move.
-       Returns ZERO if the GameState "gs" is in its play phase. */
-    public static int majorStock(GameState gs)
-      {
-        requireState(gs);
-        return GameState._STOCK_MAJOR - gs.countDeployedMajors();
-      }
-
     /* Generate every legal move for the side currently on move.
        Only buffer[0] through buffer[count - 1] contain valid moves.
        gs     = the position to examine.

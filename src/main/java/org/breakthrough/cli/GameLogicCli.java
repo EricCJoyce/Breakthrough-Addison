@@ -6,6 +6,11 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import org.breakthrough.eval.CushingEvaluator;
+import org.breakthrough.eval.CushingWeights;
+import org.breakthrough.eval.CushingSpec;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -36,12 +41,18 @@ public final class GameLogicCli
     private static final float[] FEATURE_BUFFER = new float[FeatureSpec.FEATURE_COUNT];
     private static final FeatureScratch FEATURE_SCRATCH = new FeatureScratch();
 
+    private static CushingEvaluator evaluator;
+
     private GameLogicCli()
       {
       }
 
     public static void main(String[] args) throws IOException
       {
+        if(args.length > 1)
+          throw new IllegalArgumentException("Usage: GameLogicCli [weights.bin]");
+        if(args.length == 1)
+          evaluator = new CushingEvaluator(CushingWeights.loadBytes(Files.readAllBytes(Paths.get(args[0]))));
         try( BufferedReader input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
              BufferedWriter output = new BufferedWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8)) )
           {
@@ -113,6 +124,12 @@ public final class GameLogicCli
             case "interpret":
             case "features":
               return interpretResponse(request, command);
+
+            case "evaluate":
+              return evaluateResponse(request);
+
+            case "load_weights":
+              return loadWeightsResponse(request);
 
             case "quit":
               return "{\"ok\":true,\"cmd\":\"quit\"}";
@@ -256,13 +273,50 @@ public final class GameLogicCli
         response.append(",\"features\":[");
         for(int i = 0; i < FeatureSpec.FEATURE_COUNT; i++)
           {
-            if(i > 0) response.append(',');
+            if(i > 0)
+              response.append(',');
+
             if(!Float.isFinite(FEATURE_BUFFER[i]))
               throw new IllegalStateException("Non-finite Cushing feature");
+
             response.append(Float.toString(FEATURE_BUFFER[i]));
           }
         response.append("]}");
         return response.toString();
+      }
+
+    private static String loadWeightsResponse(Map<String, String> request)
+      {
+        try
+          {
+            evaluator = new CushingEvaluator(CushingWeights.loadBytes(Files.readAllBytes(Paths.get(require(request, "path")))));
+          }
+        catch(IOException ex)
+          {
+            throw new IllegalArgumentException("Cannot load weights: " + ex.getMessage(), ex);
+          }
+        return "{\"ok\":true,\"cmd\":\"load_weights\",\"parameter_count\":" + CushingSpec.PARAMETER_FLOATS + "}";
+      }
+
+    private static String evaluateResponse(Map<String, String> request)
+      {
+        if(evaluator == null)
+          throw new IllegalStateException("Cushing weights not loaded");
+
+        decodeStateIntoWorkingState(require(request, "state"));
+        String friendly = request.get("friendly");
+        if(friendly == null)
+          friendly = STATE.isRedToMove() ? "red" : "blue";
+
+        if(!"red".equals(friendly) && !"blue".equals(friendly))
+          throw new IllegalArgumentException("friendly must be red or blue");
+
+        float value = evaluator.evaluate(STATE, "red".equals(friendly));
+        if(!Float.isFinite(value))
+          throw new IllegalStateException("Non-finite Cushing evaluation");
+
+        return "{\"ok\":true,\"cmd\":\"evaluate\",\"network_version\":" + jsonString(CushingSpec.VERSION) +
+               ",\"friendly\":" + jsonString(friendly) + ",\"value\":" + value + "}";
       }
 
     private static void decodeStateIntoWorkingState(String stateHex)

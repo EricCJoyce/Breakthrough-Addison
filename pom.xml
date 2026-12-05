@@ -21,7 +21,7 @@
         <!-- Java entry points. -->
         <cli.mainClass>org.breakthrough.cli.GameLogicCli</cli.mainClass>
         <gamelogic.wasm.mainClass>org.breakthrough.wasm.GameLogicWasm</gamelogic.wasm.mainClass>
-        <evaluation.wasm.mainClass>org.breakthrough.eval.CushingEvaluationWasm</evaluation.wasm.mainClass>
+        <evaluation.wasm.mainClass>org.breakthrough.wasm.CushingEvaluationWasm</evaluation.wasm.mainClass>
 
         <!-- All browser artifacts live beneath one predictable directory. -->
         <wasm.outputDirectory>${project.build.directory}/generated/wasm</wasm.outputDirectory>
@@ -68,7 +68,7 @@
                       Browser/UI-facing game state and game logic.
 
                   eval.wasm
-                      Negamax-facing hypothetical-state game logic, feature encoding, Cushing, and optional heuristics.
+                      Negamax-facing hypothetical-state game logic, feature encoding and Cushing.
 
                 Both modules share one generic TeaVM Wasm-GC JavaScript runtime loader: teavm-wasm-runtime.js.
             -->

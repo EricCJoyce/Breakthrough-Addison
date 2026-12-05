@@ -82,6 +82,24 @@ public final class GameLogicWasm
       }
 
     @JSExport
+    public static int commanderStock()
+      {
+        return GameState._STOCK_COMMANDER - CURRENT_STATE.countDeployedCommanders();
+      }
+
+    @JSExport
+    public static int generalStock()
+      {
+        return GameState._STOCK_GENERAL - CURRENT_STATE.countDeployedGenerals();
+      }
+
+    @JSExport
+    public static int majorStock()
+      {
+        return GameState._STOCK_MAJOR - CURRENT_STATE.countDeployedMajors();
+      }
+
+    @JSExport
     public static boolean isRed_client(int index)
       {
         return CURRENT_STATE.isRed(index);
