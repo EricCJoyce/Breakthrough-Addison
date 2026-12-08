@@ -417,13 +417,13 @@ public final class GameState
 
     /* If the game is in its PLACEMENT phase, return the number of commanders already deployed across the home rows of the side to move.
        If the game is in its PLAY phase, return _STOCK_COMMANDER. */
-    public int countDeployedCommanders()
+    public int countDeployedCommanders(byte side)
       {
         int i, ctr = 0;
 
         if(!playPhase)
           {
-            if(redToMove)
+            if(side == _RED_TO_MOVE)
               {
                 for(i = 0; i < 16; i++)
                   {
@@ -446,15 +446,21 @@ public final class GameState
         return _STOCK_COMMANDER;
       }
 
+    /* Respond for side to move. */
+    public int countDeployedCommanders()
+      {
+        return countDeployedCommanders(redToMove ? _RED_TO_MOVE : _BLUE_TO_MOVE);
+      }
+
     /* If the game is in its PLACEMENT phase, return the number of generals already deployed across the home rows of the side to move.
        If the game is in its PLAY phase, return _STOCK_GENERAL. */
-    public int countDeployedGenerals()
+    public int countDeployedGenerals(byte side)
       {
         int i, ctr = 0;
 
         if(!playPhase)
           {
-            if(redToMove)
+            if(side == _RED_TO_MOVE)
               {
                 for(i = 0; i < 16; i++)
                   {
@@ -477,15 +483,21 @@ public final class GameState
         return _STOCK_GENERAL;
       }
 
+    /* Respond for side to move. */
+    public int countDeployedGenerals()
+      {
+        return countDeployedGenerals(redToMove ? _RED_TO_MOVE : _BLUE_TO_MOVE);
+      }
+
     /* If the game is in its PLACEMENT phase, return the number of majors already deployed across the home rows of the side to move.
        If the game is in its PLAY phase, return _STOCK_MAJOR. */
-    public int countDeployedMajors()
+    public int countDeployedMajors(byte side)
       {
         int i, ctr = 0;
 
         if(!playPhase)
           {
-            if(redToMove)
+            if(side == _RED_TO_MOVE)
               {
                 for(i = 0; i < 16; i++)
                   {
@@ -506,6 +518,12 @@ public final class GameState
           }
 
         return _STOCK_MAJOR;
+      }
+
+    /* Respond for side to move. */
+    public int countDeployedMajors()
+      {
+        return countDeployedMajors(redToMove ? _RED_TO_MOVE : _BLUE_TO_MOVE);
       }
 
     public int totalDeployedPieces()

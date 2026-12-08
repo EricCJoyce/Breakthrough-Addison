@@ -15,6 +15,7 @@ import org.teavm.jso.JSExport;
 
 public final class GameLogicWasm
   {
+    private static boolean repetitionBarrier;
     private static final GameState CURRENT_STATE = new GameState(); //  Java object used by game logic.
                                                                     //  33-byte linear-memory encoding visible to JavaScript.
     private static final ByteBuffer CURRENT_STATE_BUFFER = ByteBuffer.allocateDirect(GameState._GAMESTATE_BYTE_SIZE);
@@ -66,6 +67,7 @@ public final class GameLogicWasm
         CURRENT_STATE_BUFFER.get(STATE_SCRATCH, 0, GameState._GAMESTATE_BYTE_SIZE);
         CURRENT_STATE_BUFFER.position(0);
         GameEncoding.decodeState(STATE_SCRATCH, CURRENT_STATE);
+        repetitionBarrier = false;
         return;
       }
 
@@ -82,21 +84,21 @@ public final class GameLogicWasm
       }
 
     @JSExport
-    public static int commanderStock()
+    public static int commanderStock_client(int side)
       {
-        return GameState._STOCK_COMMANDER - CURRENT_STATE.countDeployedCommanders();
+        return GameState._STOCK_COMMANDER - CURRENT_STATE.countDeployedCommanders((byte) side);
       }
 
     @JSExport
-    public static int generalStock()
+    public static int generalStock_client(int side)
       {
-        return GameState._STOCK_GENERAL - CURRENT_STATE.countDeployedGenerals();
+        return GameState._STOCK_GENERAL - CURRENT_STATE.countDeployedGenerals((byte) side);
       }
 
     @JSExport
-    public static int majorStock()
+    public static int majorStock_client(int side)
       {
-        return GameState._STOCK_MAJOR - CURRENT_STATE.countDeployedMajors();
+        return GameState._STOCK_MAJOR - CURRENT_STATE.countDeployedMajors((byte) side);
       }
 
     @JSExport
@@ -164,12 +166,20 @@ public final class GameLogicWasm
     public static void makeMove_client(int from, int to)
       {
         Move requested = new Move(from, to);
+        boolean irreversible = !CURRENT_STATE.isPlayPhase() || CURRENT_STATE.isCapture(requested);
         boolean applied = GameLogic.applyLegalMove(CURRENT_STATE, requested, LEGAL_MOVE_SCRATCH);
 
         if(!applied)
           throw new IllegalArgumentException("Illegal Breakthrough move: "+ from + " -> " + to);
 
+        repetitionBarrier = irreversible;
         writeCurrentStateBuffer();
+      }
+
+    @JSExport
+    public static boolean repetitionBarrier_client()
+      {
+        return repetitionBarrier;
       }
 
     private static void writeCurrentStateBuffer()
